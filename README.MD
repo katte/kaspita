@@ -100,3 +100,83 @@ void send_at_command() {
     kasp_sendMessage((uint8_t *)cmd, strlen(cmd), &cb);
 }
 ```
+
+---
+
+## KASPITA (KASP InteractiveTaskAutomator)
+
+KASPITA is an extension built on top of KASP to automate the execution of sequences of commands. It simplifies complex initialization routines or multi-step AT command sequences by managing retries, timeouts, and delays automatically.
+
+### Features
+- **Sequential Execution**: Execute an array of `kaspita_cmdList_t` command structures sequentially.
+- **Built-in Timeout & Retry Logic**: Each command specifies its own timeout and retry limits.
+- **Delay Management**: Configurable delays after a command succeeds or fails (`delayAfterCmd_onOk`, `delayAfterCmd_onError`).
+- **Error Handling**: Commands can be configured to halt the sequence on failure or to continue anyway (`KSPT_CMD_CONTINUE_ON_ERROR`).
+
+### Example Usage
+
+```c
+#include "kaspita.h"
+
+kaspita_t myKaspita;
+
+// Define the time ticking function (e.g., using STM32 HAL_GetTick)
+uint64_t my_getTick() {
+    return HAL_GetTick();
+}
+
+// Define the delay function (e.g., using STM32 HAL_Delay)
+void my_delay(uint32_t ms) {
+    HAL_Delay(ms);
+}
+
+void setup_kaspita() {
+    kaspitaInit_t kInit;
+    kInit.kspt = &myKaspita;
+    kInit.tickFunctionPointer = my_getTick;
+    kInit.delayFunctionPointer = my_delay;
+    kInit.ksp = &myKasp; // The KASP instance already initialized
+    
+    kaspita_init(kInit);
+}
+
+void run_initialization_sequence() {
+    // 1. Define responses for each command
+    kasp_callBack_t at_resp;
+    at_resp.response[0] = "OK";
+    at_resp.response[1] = 0;
+    at_resp.errResponse[0] = "ERROR";
+    at_resp.errResponse[1] = 0;
+    at_resp.type = KASP_CB_CONTAINS;
+    
+    // 2. Define the command list sequence
+    kaspita_cmdList_t initSequence[] = {
+        {
+            .cmd = "AT\r\n",
+            .resp = &at_resp,
+            .type = KSPT_CMD_NORMAL,
+            .retry = 3,
+            .timeout = 1000,
+            .delayAfterCmd_onOk = 100,
+            .delayAfterCmd_onError = 1000
+        },
+        {
+            .cmd = "ATE0\r\n",
+            .resp = &at_resp,
+            .type = KSPT_CMD_NORMAL,
+            .retry = 3,
+            .timeout = 1000,
+            .delayAfterCmd_onOk = 0,
+            .delayAfterCmd_onError = 0
+        }
+    };
+    
+    // 3. Execute the sequence
+    uint8_t success = kaspita_executeCmdList(initSequence, 2);
+    if (success) {
+        printf("Initialization sequence successful.\n");
+    } else {
+        printf("Initialization sequence failed.\n");
+    }
+}
+```
